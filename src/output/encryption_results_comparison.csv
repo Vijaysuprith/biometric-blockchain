@@ -1,0 +1,6 @@
+Method,Actual Encryption,Theoretical Encryption,Actual Decryption,Theoretical Decryption,Actual Throughput,Theoretical Throughput,Encryption Deviation (%),Decryption Deviation (%),Throughput Deviation (%)
+3-AES,0.0008,0.0100,0.0001,0.0080,23251880.62,333333.33,-91.56,-98.39,6875.56
+AES-SHA,0.0002,0.0050,0.0001,0.0027,27299479.09,666666.67,-96.85,-97.44,3994.92
+2AES-SHA,0.0002,0.0083,0.0001,0.0053,15297109.87,400000.00,-97.66,-97.41,3724.28
+SHA,0.0000,0.0017,0.0000,0.0000,88716430.89,2000000.00,-97.61,0.00,4335.82
+AES,0.0001,0.0033,0.0000,0.0027,44824816.37,1000000.00,-97.59,-98.30,4382.48

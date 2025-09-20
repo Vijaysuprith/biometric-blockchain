@@ -1,0 +1,27 @@
+{
+  "user1": {
+    "name": "John Smith",
+    "image_path": "./test_data/fingerprint.jpg",
+    "description": "Right thumb - High quality scan"
+  },
+  "user2": {
+    "name": "Sarah Johnson",
+    "image_path": "./test_data/face.jpeg",
+    "description": "Left index - Office security access"
+  },
+  "user3": {
+    "name": "Mike Davis",
+    "image_path": "./test_data/fingerprint.jpg",
+    "description": "Right index - Banking verification"
+  },
+  "user4": {
+    "name": "Lisa Wilson",
+    "image_path": "./test_data/face.jpeg",
+    "description": "Left thumb - Government ID"
+  },
+  "user5": {
+    "name": "Alex Brown",
+    "image_path": "./test_data/fingerprint.jpg",
+    "description": "Right middle - Hospital access"
+  }
+}
