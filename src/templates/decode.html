@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+
+{% block title %}Decode Data - Biometric Blockchain{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12 mb-4">
+        <h2 class="fw-bold"><i class="fas fa-unlock me-2"></i>Decode Secret Data</h2>
+        <p class="text-muted">Select a fingerprint with embedded data and decode the message.</p>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <form id="decodeDataForm">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label for="fingerprintSelect" class="form-label">Select Fingerprint Image</label>
+                            <select class="form-select" id="fingerprintSelect" required>
+                                <option value="">Choose a fingerprint...</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="decodeFingerprintSelect" class="form-label">Select Processed Fingerprint</label>
+                            <select class="form-select" id="decodeFingerprintSelect" required>
+                                <option value="">Choose fingerprint...</option>
+                                {% for fp in fingerprints %}
+                                <option value="{{ fp.fingerprint_id }}" data-image-path="{{ fp.image_path }}" data-embedded="{{ '1' if fp.has_embedded_data else '0' }}">{{ fp.description or 'Fingerprint' }}{% if fp.has_embedded_data %} (Encoded){% endif %}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-md-6">
+                            <label for="embeddedImagePath" class="form-label">Embedded Image (optional)</label>
+                            <input type="text" class="form-control" id="embeddedImagePath" placeholder="Leave blank to use default">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="secretKey" class="form-label">Secret Key</label>
+                            <input type="text" class="form-control" id="secretKey" placeholder="Enter the secret key" required>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-warning">
+                            <i class="fas fa-unlock me-2"></i>Decode Data
+                            <div class="spinner-border spinner-border-sm loading ms-2" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="fas fa-info-circle me-2"></i>Note</h6>
+            </div>
+            <div class="card-body">
+                <p class="mb-0">Decoding is allowed only if the selected fingerprint has encoded data.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Results Modal -->
+<div class="modal fade" id="resultsModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Decoded Result</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="modalContent"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    loadFingerprints();
+    $('#decodeDataForm').on('submit', function(e) {
+        e.preventDefault();
+        decodeData();
+    });
+});
+
+function loadFingerprints() {
+    $.get('/api/fingerprints')
+        .done(function(data) {
+            const select = $('#fingerprintSelect');
+            select.empty().append('<option value="">Choose a fingerprint...</option>');
+            data.forEach(function(fp) {
+                select.append(`<option value="${fp.path}">${fp.display_name}</option>`);
+            });
+        })
+        .fail(function() { alert('Failed to load fingerprints'); });
+}
+
+function showModal(title, content) {
+    $('#resultsModal .modal-title').text(title);
+    $('#modalContent').html(content);
+    $('#resultsModal').modal('show');
+}
+
+function decodeData() {
+    const form = $('#decodeDataForm');
+    const selected = $('#decodeFingerprintSelect').find('option:selected');
+    const fingerprintId = selected.val();
+    const hasEmbedded = selected.data('embedded') === 1 || selected.data('embedded') === '1';
+    const embeddedImagePath = $('#embeddedImagePath').val();
+    const verifyImagePath = $('#fingerprintSelect').val();
+    const secretKey = $('#secretKey').val();
+
+    if (!fingerprintId || !verifyImagePath || !secretKey) {
+        alert('Please fill in all fields');
+        return;
+    }
+
+    if (!hasEmbedded) {
+        showModal('Info', 'No encoded text found for this fingerprint.');
+        return;
+    }
+
+    showLoading(form);
+
+    $.ajax({
+        url: '/api/decode_data',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({
+            fingerprint_id: fingerprintId,
+            embedded_image_path: embeddedImagePath || null,
+            verify_image_path: verifyImagePath || null,
+            secret_key: secretKey
+        })
+    })
+    .done(function(response) {
+        hideLoading(form);
+        if (response.success) {
+            showModal('Decoded Data', `<strong>${response.decoded_data}</strong>`);
+        } else {
+            showModal('Info', response.message || 'No encoded text.');
+        }
+    })
+    .fail(function(xhr) {
+        hideLoading(form);
+        showModal('Error', xhr.responseJSON?.error || 'Failed to decode data');
+    });
+}
+</script>
+{% endblock %}
+
+

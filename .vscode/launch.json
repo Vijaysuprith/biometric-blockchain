@@ -1,0 +1,32 @@
+{
+    "version": "0.2.0",
+        {
+            "name": "Run Biometric Blockchain Web App",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/start_web.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "FLASK_ENV": "development",
+                "FLASK_DEBUG": "1"
+            }
+        },
+        {
+            "name": "Run Demo Script",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/demo_web_app.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Run Test Script",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/test_web_app.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}

@@ -14,12 +14,19 @@ class BiometricBlockchainSystem:
         self.blockchain = Blockchain.load_chain()
         os.makedirs("output", exist_ok=True)
     
-    def process_fingerprint(self, image_path, user_id=None):
+    def process_fingerprint(self, image_path, user_id=None, fast: bool = False):
         """Process a fingerprint image and add it to the blockchain"""
         # Load and process image
         image = cv2.imread(image_path)
         if image is None:
             raise ValueError("Could not load image")
+        
+        # Fast mode: downscale image for speed
+        if fast:
+            h, w = image.shape[:2]
+            scale = 400.0 / max(h, w) if max(h, w) > 400 else 1.0
+            if scale < 1.0:
+                image = cv2.resize(image, (int(w*scale), int(h*scale)), interpolation=cv2.INTER_AREA)
         
         # Extract minutiae and generate feature vector
         minutiae = self.fingerprint_processor.detect_minutiae_points(image)
@@ -68,12 +75,19 @@ class BiometricBlockchainSystem:
                     return True
         return False
 
-    def embed_secret_message(self, image_path, message, fingerprint_id=None):
+    def embed_secret_message(self, image_path, message, fingerprint_id=None, fast: bool = False):
         """Embed a secret message in a fingerprint and store in blockchain"""
         # Load and process image
         image = cv2.imread(image_path)
         if image is None:
             raise ValueError("Could not load image")
+        
+        # Fast mode: downscale image for speed
+        if fast:
+            h, w = image.shape[:2]
+            scale = 400.0 / max(h, w) if max(h, w) > 400 else 1.0
+            if scale < 1.0:
+                image = cv2.resize(image, (int(w*scale), int(h*scale)), interpolation=cv2.INTER_AREA)
         
         # Embed message
         embedded_image, quadrants, center, markers = self.fingerprint_processor.embed_message(
@@ -105,6 +119,14 @@ class BiometricBlockchainSystem:
         
         return fingerprint_id, output_path
     
+    def get_block_hash_for_fingerprint(self, fingerprint_id):
+        """Return the block hash that first recorded the fingerprint_id in the chain, or None."""
+        for block in self.blockchain.chain:
+            for tx in getattr(block, 'transactions', []) or []:
+                if tx.get('fingerprint_id') == fingerprint_id:
+                    return getattr(block, 'hash', None)
+        return None
+
     def extract_secret_message(self, embedded_image_path, verify_image_path, fingerprint_id):
         """Extract a secret message only if the provided fingerprint matches the stored template.
 

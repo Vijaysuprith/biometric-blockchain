@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block title %}Encode Data - Biometric Blockchain{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12 mb-4">
+        <h2 class="fw-bold"><i class="fas fa-lock me-2"></i>Encoding</h2>
+        <p class="text-muted">Two steps: 1) Process fingerprint to get hash and secret key, 2) Embed text.</p>
+    </div>
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="mb-3">1) Processing</h5>
+                <!-- Process New Fingerprint -->
+                <form id="processFingerprintForm" class="mb-4">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label for="fingerprintSelect" class="form-label">Select Fingerprint Image</label>
+                            <select class="form-select" id="fingerprintSelect" required>
+                                <option value="">Choose a fingerprint...</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="description" class="form-label">Description (Optional)</label>
+                            <input type="text" class="form-control" id="description" placeholder="e.g., Right thumb">
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" value="" id="fastProcess">
+                            <label class="form-check-label" for="fastProcess">
+                                Fast mode (downscale image for speed)
+                            </label>
+                        </div>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-plus me-2"></i>Process Fingerprint
+                            <div class="spinner-border spinner-border-sm loading ms-2" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="mt-3">
+                        <div class="alert alert-secondary d-none" id="processResult">
+                            <div><strong>Block Hash:</strong> <code id="blockHashValue"></code></div>
+                            <div class="mt-2"><strong>Secret Key:</strong> <code id="secretKeyValue"></code></div>
+                        </div>
+                    </div>
+                </form>
+
+                <hr>
+                <h5 class="mb-3">2) Embed Secret Text</h5>
+                <!-- Encode -->
+                <form id="encodeDataForm">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label for="encodeFingerprintSelect" class="form-label">Select Processed Fingerprint</label>
+                            <select class="form-select" id="encodeFingerprintSelect" required>
+                                <option value="">Choose a processed fingerprint...</option>
+                                {% for fp in fingerprints %}
+                                <option value="{{ fp.fingerprint_id }}" data-image-path="{{ fp.image_path }}">{{ fp.description or 'Fingerprint' }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="dataTitle" class="form-label">Data Title</label>
+                            <input type="text" class="form-control" id="dataTitle" required>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" value="" id="fastEncode">
+                            <label class="form-check-label" for="fastEncode">
+                                Fast mode (downscale image for speed)
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <label for="secretData" class="form-label">Secret Data</label>
+                        <textarea class="form-control" id="secretData" rows="3" required></textarea>
+                    </div>
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-success">
+                            <i class="fas fa-lock me-2"></i>Encode Data
+                            <div class="spinner-border spinner-border-sm loading ms-2" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="fas fa-info-circle me-2"></i>Tips</h6>
+            </div>
+            <div class="card-body">
+                <ul class="mb-0">
+                    <li>Select a processed fingerprint ID to bind the message.</li>
+                    <li>The image dropdown provides the source for embedding.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Results Modal -->
+<div class="modal fade" id="resultsModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Result</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="modalContent"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    loadFingerprints();
+    $('#processFingerprintForm').on('submit', function(e) {
+        e.preventDefault();
+        processFingerprint();
+    });
+    $('#encodeDataForm').on('submit', function(e) {
+        e.preventDefault();
+        encodeData();
+    });
+});
+
+function loadFingerprints() {
+    $.get('/api/fingerprints')
+        .done(function(data) {
+            const select = $('#fingerprintSelect');
+            select.empty().append('<option value="">Choose a fingerprint...</option>');
+            data.forEach(function(fp) {
+                select.append(`<option value="${fp.path}">${fp.display_name}</option>`);
+            });
+        })
+        .fail(function() { alert('Failed to load fingerprints'); });
+}
+
+function showModal(title, content) {
+    $('#resultsModal .modal-title').text(title);
+    $('#modalContent').html(content);
+    $('#resultsModal').modal('show');
+}
+
+function processFingerprint() {
+    const form = $('#processFingerprintForm');
+    const imagePath = $('#fingerprintSelect').val();
+    const description = $('#description').val();
+
+    if (!imagePath) { alert('Please select a fingerprint image'); return; }
+
+    showLoading(form);
+
+    $.ajax({
+        url: '/api/process_fingerprint',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({ image_path: imagePath, description: description, fast: $('#fastProcess').is(':checked') })
+    })
+    .done(function(response) {
+        hideLoading(form);
+        // Show hash and secret key inline (not modal)
+        $('#blockHashValue').text(response.block_hash);
+        $('#secretKeyValue').text(response.secret_key);
+        $('#processResult').removeClass('d-none');
+        // Attach to processed dropdown without full reload
+        $('#encodeFingerprintSelect').append(`<option value="${response.fingerprint_id}" data-image-path="${imagePath}">${description || 'Fingerprint'}</option>`);
+        form[0].reset();
+    })
+    .fail(function(xhr) {
+        hideLoading(form);
+        showModal('Error', xhr.responseJSON?.error || 'Failed to process fingerprint');
+    });
+}
+
+function encodeData() {
+    const form = $('#encodeDataForm');
+    const fingerprintId = $('#encodeFingerprintSelect').val();
+    const imagePath = $('#fingerprintSelect').val();
+    const dataTitle = $('#dataTitle').val();
+    const secretData = $('#secretData').val();
+    const fast = $('#fastEncode').is(':checked');
+
+    if (!fingerprintId || !imagePath || !dataTitle || !secretData) {
+        alert('Please fill in all fields');
+        return;
+    }
+
+    showLoading(form);
+
+    $.ajax({
+        url: '/api/encode_data',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({
+            fingerprint_id: fingerprintId,
+            image_path: imagePath,
+            data_title: dataTitle,
+            secret_data: secretData,
+            fast: fast
+        })
+    })
+    .done(function(response) {
+        hideLoading(form);
+        showModal('Success', `Data encoded!<br>Output: ${response.output_path}`);
+        form[0].reset();
+        $('#statusText').removeClass('bg-secondary').addClass('bg-success').text('Encoded');
+    })
+    .fail(function(xhr) {
+        hideLoading(form);
+        showModal('Error', xhr.responseJSON?.error || 'Failed to encode data');
+        $('#statusText').removeClass('bg-secondary').addClass('bg-danger').text('Error');
+    });
+}
+</script>
+{% endblock %}
+
+
