@@ -175,14 +175,37 @@ class BiometricBlockchainSystem:
     
     def create_feature_vector(self, minutiae):
         """Create a feature vector from minutiae points"""
-        # Convert minutiae points to a feature vector
-        # This is a simplified version - you should implement proper feature extraction
         if isinstance(minutiae, dict):
-            # Flatten all minutiae points from all types
+            # Create a more robust feature vector
+            features = []
+            
+            # Count of each minutiae type
+            termination_count = len(minutiae.get('termination', []))
+            bifurcation_count = len(minutiae.get('bifurcation', []))
+            crossing_count = len(minutiae.get('crossing', []))
+            
+            # Add counts as features
+            features.extend([termination_count, bifurcation_count, crossing_count])
+            
+            # Add normalized positions of minutiae points
             all_points = []
             for points in minutiae.values():
                 all_points.extend(points)
-            return all_points
+            
+            if all_points:
+                # Normalize coordinates to 0-1 range
+                points_array = np.array(all_points)
+                if len(points_array) > 0:
+                    # Normalize by image dimensions (assuming standard size)
+                    normalized_points = points_array / 400.0  # Adjust based on your image size
+                    # Flatten and add to features
+                    features.extend(normalized_points.flatten().tolist())
+            
+            # Add density features
+            total_minutiae = termination_count + bifurcation_count + crossing_count
+            features.append(total_minutiae)
+            
+            return features
         return minutiae
     
     def serialize_quadrants(self, quadrants):

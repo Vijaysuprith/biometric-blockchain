@@ -104,7 +104,7 @@ def authenticate_user(username, password):
 @app.route('/')
 def index():
     if 'user_id' in session:
-        return redirect(url_for('encode_page'))
+        return redirect(url_for('profile_page'))
     return render_template('index.html')
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -118,7 +118,7 @@ def login():
             session['user_id'] = user.id
             session['username'] = user.username
             flash('Login successful!', 'success')
-            return redirect(url_for('encode_page'))
+            return redirect(url_for('profile_page'))
         else:
             flash('Invalid username or password', 'error')
     
@@ -174,8 +174,67 @@ def decode_page():
     if 'user_id' not in session:
         return redirect(url_for('login'))
     user = User.query.get(session['user_id'])
+
+    # Check if the user has any encoded data across their fingerprints
+    has_encoded = (
+        db.session.query(EncodedData.id)
+        .join(FingerprintRecord, EncodedData.fingerprint_id == FingerprintRecord.fingerprint_id)
+        .filter(FingerprintRecord.user_id == user.id)
+        .first()
+    )
+    if not has_encoded:
+        flash('There is nothing to decode yet. Please encode data first.', 'info')
+        return redirect(url_for('profile_page'))
+
     fingerprints = FingerprintRecord.query.filter_by(user_id=user.id).all()
     return render_template('decode.html', user=user, fingerprints=fingerprints)
+
+@app.route('/profile')
+def profile_page():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    user = User.query.get(session['user_id'])
+    fingerprints = FingerprintRecord.query.filter_by(user_id=user.id).all()
+    # Explicit join on fingerprint_id and filter to this user's fingerprints
+    encoded_data = (
+        EncodedData.query
+        .join(FingerprintRecord, EncodedData.fingerprint_id == FingerprintRecord.fingerprint_id)
+        .filter(FingerprintRecord.user_id == user.id)
+        .all()
+    )
+    
+    # Calculate statistics
+    total_fingerprints = len(fingerprints)
+    total_encoded_data = len(encoded_data)
+    fingerprints_with_data = len([fp for fp in fingerprints if fp.has_embedded_data])
+    
+    data_utilization = (fingerprints_with_data / total_fingerprints * 100) if total_fingerprints > 0 else 0
+    
+    # Calculate recent activity (last 7 days)
+    from datetime import datetime, timedelta
+    week_ago = datetime.utcnow() - timedelta(days=7)
+    recent_activity = len([fp for fp in fingerprints if fp.last_accessed and fp.last_accessed >= week_ago])
+    
+    # Calculate security level based on usage patterns
+    if total_fingerprints >= 5 and data_utilization >= 80:
+        security_level = "High"
+    elif total_fingerprints >= 3 and data_utilization >= 50:
+        security_level = "Medium"
+    else:
+        security_level = "Low"
+    
+    stats = {
+        'total_fingerprints': total_fingerprints,
+        'total_encoded_data': total_encoded_data,
+        'fingerprints_with_data': fingerprints_with_data,
+        'data_utilization': data_utilization,
+        'recent_activity': recent_activity,
+        'security_level': security_level
+    }
+    
+    return render_template('profile.html', user=user, fingerprints=fingerprints, 
+                         encoded_data=encoded_data, stats=stats)
 
 @app.route('/api/fingerprints')
 def api_fingerprints():
@@ -368,6 +427,96 @@ def api_verify_fingerprint():
     
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+@app.route('/api/find_fingerprint_by_similarity', methods=['POST'])
+def api_find_fingerprint_by_similarity():
+    """API endpoint to find fingerprint by similarity (for real-time sensor use)"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    data = request.get_json()
+    image_path = data.get('image_path')
+    similarity_threshold = data.get('similarity_threshold', 0.7)
+    
+    if not image_path:
+        return jsonify({'error': 'Missing image_path'}), 400
+    
+    try:
+        # Process the image to extract minutiae
+        image = cv2.imread(image_path)
+        if image is None:
+            return jsonify({'error': 'Could not load image'}), 400
+        
+        minutiae = biometric_system.fingerprint_processor.detect_minutiae_points(image)
+        feature_vector = biometric_system.create_feature_vector(minutiae)
+        
+        # Find matching fingerprint by similarity
+        match, similarity = biometric_system.blockchain.find_fingerprint_by_similarity(
+            feature_vector, similarity_threshold
+        )
+        
+        if match:
+            return jsonify({
+                'success': True,
+                'found': True,
+                'fingerprint_id': match['fingerprint_id'],
+                'similarity': similarity,
+                'has_embedded_data': match.get('encrypted_data') is not None
+            })
+        else:
+            return jsonify({
+                'success': True,
+                'found': False,
+                'message': 'No matching fingerprint found'
+            })
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/delete_encoded', methods=['POST'])
+def api_delete_encoded():
+    """Delete an encoded data record (only if it belongs to the logged-in user)."""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    data = request.get_json() or {}
+    encoded_id = data.get('id')
+    if not encoded_id:
+        return jsonify({'error': 'Missing id'}), 400
+
+    # Ensure the encoded record belongs to the current user via join
+    record = (
+        EncodedData.query
+        .join(FingerprintRecord, EncodedData.fingerprint_id == FingerprintRecord.fingerprint_id)
+        .filter(EncodedData.id == encoded_id, FingerprintRecord.user_id == session['user_id'])
+        .first()
+    )
+    if not record:
+        return jsonify({'error': 'Record not found'}), 404
+
+    db.session.delete(record)
+    db.session.commit()
+    return jsonify({'success': True})
+
+@app.route('/api/delete_fingerprint', methods=['POST'])
+def api_delete_fingerprint():
+    """Delete a fingerprint record and its encoded data (only if it belongs to the logged-in user)."""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    data = request.get_json() or {}
+    fingerprint_id = data.get('fingerprint_id')
+    if not fingerprint_id:
+        return jsonify({'error': 'Missing fingerprint_id'}), 400
+
+    fp = FingerprintRecord.query.filter_by(fingerprint_id=fingerprint_id, user_id=session['user_id']).first()
+    if not fp:
+        return jsonify({'error': 'Fingerprint not found'}), 404
+
+    # Delete all encoded data tied to this fingerprint
+    EncodedData.query.filter_by(fingerprint_id=fingerprint_id).delete()
+    # Delete the fingerprint record
+    db.session.delete(fp)
+    db.session.commit()
+    return jsonify({'success': True})
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)

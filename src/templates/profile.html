@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+
+{% block title %}Profile - Biometric Blockchain{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header">
+                    <h2><i class="fas fa-user"></i> User Profile</h2>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h4>User Information</h4>
+                            <table class="table table-borderless">
+                                <tr>
+                                    <td><strong>Username:</strong></td>
+                                    <td>{{ user.username }}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Email:</strong></td>
+                                    <td>{{ user.email }}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Member Since:</strong></td>
+                                    <td>{{ user.created_at.strftime('%B %d, %Y') }}</td>
+                                </tr>
+                            </table>
+                        </div>
+                        <div class="col-md-6">
+                            <h4>Statistics</h4>
+                            <div class="row">
+                                <div class="col-6">
+                                    <div class="card bg-primary text-white text-center">
+                                        <div class="card-body">
+                                            <h3>{{ stats.total_fingerprints }}</h3>
+                                            <p>Fingerprints</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="card bg-success text-white text-center">
+                                        <div class="card-body">
+                                            <h3>{{ stats.total_encoded_data }}</h3>
+                                            <p>Encoded Data</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h4><i class="fas fa-fingerprint"></i> Fingerprint Records</h4>
+                </div>
+                <div class="card-body">
+                    {% if fingerprints %}
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Fingerprint ID</th>
+                                        <th>Description</th>
+                                        <th>Has Data</th>
+                                        <th>Created</th>
+                                        <th>Last Accessed</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for fp in fingerprints %}
+                                    <tr>
+                                        <td>
+                                            <code>{{ fp.fingerprint_id[:8] }}...</code>
+                                        </td>
+                                        <td>{{ fp.description or 'No description' }}</td>
+                                        <td>
+                                            {% if fp.has_embedded_data %}
+                                                <span class="badge badge-success">Yes</span>
+                                            {% else %}
+                                                <span class="badge badge-secondary">No</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ fp.created_at.strftime('%m/%d/%Y') }}</td>
+                                        <td>
+                                            {% if fp.last_accessed %}
+                                                {{ fp.last_accessed.strftime('%m/%d/%Y %H:%M') }}
+                                            {% else %}
+                                                Never
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-end">
+                                            <button class="btn btn-sm btn-outline-danger" onclick="deleteFingerprint('{{ fp.fingerprint_id }}')">
+                                                <i class="fas fa-trash"></i> Delete
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted">No fingerprints registered yet.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h4><i class="fas fa-lock"></i> Encoded Data Records</h4>
+                </div>
+                <div class="card-body">
+                    {% if encoded_data %}
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Title</th>
+                                        <th>Fingerprint ID</th>
+                                        <th>Created</th>
+                                        <th>Last Accessed</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for data in encoded_data %}
+                                    <tr>
+                                        <td>{{ data.data_title }}</td>
+                                        <td>
+                                            <code>{{ data.fingerprint_id[:8] }}...</code>
+                                        </td>
+                                        <td>{{ data.created_at.strftime('%m/%d/%Y') }}</td>
+                                        <td>
+                                            {% if data.last_accessed %}
+                                                {{ data.last_accessed.strftime('%m/%d/%Y %H:%M') }}
+                                            {% else %}
+                                                Never
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-end">
+                                            <button class="btn btn-sm btn-outline-danger" onclick="deleteEncoded({{ data.id }})">
+                                                <i class="fas fa-trash"></i> Delete
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted">No encoded data found.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header">
+                    <h4><i class="fas fa-chart-bar"></i> Usage Analytics</h4>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <h5>Fingerprints with Data</h5>
+                                <h3 class="text-primary">{{ stats.fingerprints_with_data }}</h3>
+                                <small class="text-muted">out of {{ stats.total_fingerprints }}</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <h5>Data Utilization</h5>
+                                <h3 class="text-success">{{ "%.1f"|format(stats.data_utilization) }}%</h3>
+                                <small class="text-muted">fingerprints used for encoding</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <h5>Recent Activity</h5>
+                                <h3 class="text-info">{{ stats.recent_activity }}</h3>
+                                <small class="text-muted">last 7 days</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <h5>Security Level</h5>
+                                <h3 class="text-warning">{{ stats.security_level }}</h3>
+                                <small class="text-muted">based on usage</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header">
+                    <h4><i class="fas fa-cogs"></i> Quick Actions</h4>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <a href="{{ url_for('encode_page') }}" class="btn btn-primary w-100">
+                                <i class="fas fa-plus"></i> Add New Fingerprint
+                            </a>
+                        </div>
+                        <div class="col-md-4">
+                            <a href="{{ url_for('decode_page') }}" class="btn btn-success w-100">
+                                <i class="fas fa-unlock"></i> Decode Data
+                            </a>
+                        </div>
+                        <div class="col-md-4">
+                            <a href="{{ url_for('logout') }}" class="btn btn-warning w-100">
+                                <i class="fas fa-sign-out-alt"></i> Logout
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function deleteEncoded(id) {
+    if (!confirm('Delete this encoded data? This cannot be undone.')) return;
+    try {
+        const res = await fetch('/api/delete_encoded', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id })
+        });
+        const json = await res.json();
+        if (json.success) {
+            location.reload();
+        } else {
+            alert(json.error || 'Failed to delete');
+        }
+    } catch (e) {
+        alert('Error: ' + e.message);
+    }
+}
+
+async function deleteFingerprint(fingerprint_id) {
+    if (!confirm('Delete this fingerprint and all its encoded data? This cannot be undone.')) return;
+    try {
+        const res = await fetch('/api/delete_fingerprint', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fingerprint_id })
+        });
+        const json = await res.json();
+        if (json.success) {
+            location.reload();
+        } else {
+            alert(json.error || 'Failed to delete');
+        }
+    } catch (e) {
+        alert('Error: ' + e.message);
+    }
+}
+</script>
+{% endblock %}
