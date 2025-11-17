@@ -195,6 +195,11 @@ def profile_page():
         return redirect(url_for('login'))
     
     user = User.query.get(session['user_id'])
+
+    if user is None:
+        session.pop('user_id',None)
+        return redirect(url_for('login'))
+        
     fingerprints = FingerprintRecord.query.filter_by(user_id=user.id).all()
     # Explicit join on fingerprint_id and filter to this user's fingerprints
     encoded_data = (
