@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime data (generated when the app runs)
+src/instance/
+*.db
+.env
+
+# Binaries / installers
+*.exe

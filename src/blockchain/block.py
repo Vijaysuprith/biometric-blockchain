@@ -41,7 +41,7 @@ class Block:
         while self.hash[:difficulty] != target:
             self.nonce += 1
             self.hash = self.calculate_hash()
-        print(f"Block mined! Hash: {self.hash}")
+        print(f"Block mined! Hash: {self.hash} (nonce={self.nonce})")
         return self.hash
 
     def verify_block(self):

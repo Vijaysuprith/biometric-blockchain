@@ -38,7 +38,9 @@ def test_blockchain_system():
     # Test message extraction
     print("\n4. Extracting message...")
     try:
-        extracted_message = system.extract_secret_message(output_path, fingerprint_id)
+        extracted_message = system.extract_secret_message(
+            output_path, "../test_data/fingerprint.jpg", fingerprint_id
+        )
         print(f"Extracted message: {extracted_message}")
         print(f"Original message matches: {message == extracted_message}")
     except Exception as e:
