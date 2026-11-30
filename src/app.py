@@ -13,7 +13,14 @@ import hashlib
 from typing import List
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'your-secret-key-change-this'
+# Read the signing key from the environment so it is never committed to source control.
+# A development fallback keeps the demo runnable, but warns loudly.
+_DEV_SECRET = 'dev-only-insecure-key-change-me'
+app.config['SECRET_KEY'] = os.environ.get('BIOCHAIN_SECRET_KEY', _DEV_SECRET)
+if app.config['SECRET_KEY'] == _DEV_SECRET:
+    print("WARNING: BIOCHAIN_SECRET_KEY is not set - using an insecure development key.")
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///biometric_blockchain.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
@@ -92,6 +99,25 @@ def get_available_fingerprints():
             })
     
     return sorted(fingerprint_files, key=lambda x: x['display_name'])
+
+ALLOWED_IMAGE_DIRS = ("fingerprints", "test_data", "output")
+
+def is_safe_image_path(path):
+    """Allow only image files inside the project's image folders.
+
+    Prevents path-traversal requests such as '../../etc/passwd' or absolute
+    paths from making the server read arbitrary files.
+    """
+    if not path or not isinstance(path, str):
+        return False
+    if not path.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp')):
+        return False
+    resolved = os.path.realpath(path)
+    for folder in ALLOWED_IMAGE_DIRS:
+        base = os.path.realpath(folder)
+        if os.path.commonpath([resolved, base]) == base:
+            return True
+    return False
 
 def authenticate_user(username, password):
     """Authenticate user login"""
@@ -261,9 +287,9 @@ def api_process_fingerprint():
     description = data.get('description', '')
     fast = bool(data.get('fast', False))
     
-    if not image_path or not os.path.exists(image_path):
+    if not is_safe_image_path(image_path) or not os.path.exists(image_path):
         return jsonify({'error': 'Invalid image path'}), 400
-    
+
     try:
         # Process fingerprint and add to blockchain
         fingerprint_id = str(uuid.uuid4())
@@ -307,7 +333,12 @@ def api_encode_data():
     
     if not all([fingerprint_id, image_path, data_title, secret_data]):
         return jsonify({'error': 'Missing required fields'}), 400
-    
+    if not is_safe_image_path(image_path):
+        return jsonify({'error': 'Invalid image path'}), 400
+    # Only allow encoding into a fingerprint owned by the logged-in user
+    if not FingerprintRecord.query.filter_by(fingerprint_id=fingerprint_id, user_id=session['user_id']).first():
+        return jsonify({'error': 'Fingerprint not found'}), 404
+
     try:
         # Embed secret message
         output_path = f"output/embedded_data_{fingerprint_id}.png"
@@ -323,7 +354,9 @@ def api_encode_data():
         encoded_record = EncodedData(
             fingerprint_id=fingerprint_id,
             data_title=data_title,
-            encoded_data=json.dumps({'data': secret_data, 'timestamp': datetime.utcnow().isoformat()})
+            # Never store the plaintext secret server-side - it lives only (encrypted)
+            # inside the fingerprint image. Keep just non-sensitive metadata here.
+            encoded_data=json.dumps({'length': len(secret_data), 'timestamp': datetime.utcnow().isoformat()})
         )
         db.session.add(encoded_record)
         db.session.commit()
@@ -368,7 +401,8 @@ def api_decode_data():
             return jsonify({'error': 'Blockchain record not found for this fingerprint.'}), 400
         expected_secret_key = _derive_short_secret(block_hash)
 
-        if not provided_secret_key or provided_secret_key != expected_secret_key:
+        # Constant-time comparison avoids leaking the key through response timing
+        if not provided_secret_key or not hmac.compare_digest(str(provided_secret_key), expected_secret_key):
             return jsonify({'error': 'Invalid or missing secret key.'}), 403
 
         # Resolve paths if not provided
@@ -379,6 +413,8 @@ def api_decode_data():
             if os.path.exists(generic_path):
                 resolved_embedded_path = generic_path
         resolved_verify_path = verify_image_path or fingerprint_record.image_path
+        if not is_safe_image_path(resolved_embedded_path) or not is_safe_image_path(resolved_verify_path):
+            return jsonify({'error': 'Invalid image path'}), 400
 
         # Enforce that the verification image must match the original processed image
         if verify_image_path and os.path.normpath(verify_image_path) != os.path.normpath(fingerprint_record.image_path):
@@ -420,6 +456,8 @@ def api_verify_fingerprint():
     
     if not all([fingerprint_id, image_path]):
         return jsonify({'error': 'Missing required fields'}), 400
+    if not is_safe_image_path(image_path):
+        return jsonify({'error': 'Invalid image path'}), 400
     
     try:
         is_verified, metadata = biometric_system.verify_fingerprint(image_path, fingerprint_id)
@@ -445,6 +483,8 @@ def api_find_fingerprint_by_similarity():
     
     if not image_path:
         return jsonify({'error': 'Missing image_path'}), 400
+    if not is_safe_image_path(image_path):
+        return jsonify({'error': 'Invalid image path'}), 400
     
     try:
         # Process the image to extract minutiae
@@ -524,4 +564,8 @@ def api_delete_fingerprint():
     return jsonify({'success': True})
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    # Debug mode exposes an interactive console - only enable it explicitly, and bind
+    # to localhost unless told otherwise.
+    debug = os.environ.get('FLASK_DEBUG', '0') == '1'
+    host = os.environ.get('BIOCHAIN_HOST', '127.0.0.1')
+    app.run(debug=debug, host=host, port=int(os.environ.get('PORT', 5000)))

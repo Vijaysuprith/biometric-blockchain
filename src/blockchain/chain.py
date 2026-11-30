@@ -148,20 +148,35 @@ class Blockchain:
         return best_match, best_similarity
     
     def verify_chain(self):
-        """Verify the integrity of the entire blockchain"""
-        for i in range(1, len(self.chain)):
-            current_block = self.chain[i]
-            previous_block = self.chain[i-1]
-            
-            # Verify block hash
-            if current_block.hash != current_block.calculate_hash():
-                return False
-            
-            # Verify chain linkage
-            if current_block.previous_hash != previous_block.hash:
-                return False
-        
-        return True
+        """Verify the integrity of the entire blockchain.
+
+        Checks, for every block (genesis included):
+        - the stored hash matches a fresh recomputation (no tampered data),
+        - the hash satisfies the proof-of-work difficulty target,
+        - the index is sequential and previous_hash links to the prior block.
+        """
+        return self.find_invalid_block() is None
+
+    def find_invalid_block(self):
+        """Return (index, reason) for the first invalid block, or None if the chain is valid."""
+        if not self.chain:
+            return (0, "chain is empty")
+
+        target = '0' * self.difficulty
+        for i, block in enumerate(self.chain):
+            if block.index != i:
+                return (i, "index out of sequence")
+            if block.hash != block.calculate_hash():
+                return (i, "hash mismatch (block data was modified)")
+            if not block.hash.startswith(target):
+                return (i, "proof-of-work target not met")
+            if i == 0:
+                if block.previous_hash != "0":
+                    return (i, "invalid genesis block")
+            elif block.previous_hash != self.chain[i - 1].hash:
+                return (i, "broken link to previous block")
+
+        return None
     
     def save_chain(self, filename='blockchain.json'):
         """Save the blockchain to a file"""
@@ -182,7 +197,15 @@ class Blockchain:
         with open(filename, 'r') as f:
             chain_data = json.load(f)
         
-        blockchain = cls(difficulty=chain_data['difficulty'])
+        # Bypass __init__ so we don't mine a throwaway genesis block on every load
+        blockchain = cls.__new__(cls)
+        blockchain.difficulty = chain_data['difficulty']
+        blockchain.pending_transactions = []
         blockchain.chain = [Block.from_dict(block_dict) for block_dict in chain_data['blocks']]
-        
+
+        invalid = blockchain.find_invalid_block()
+        if invalid:
+            print(f"WARNING: blockchain file '{filename}' failed integrity check "
+                  f"at block {invalid[0]}: {invalid[1]}")
+
         return blockchain 
